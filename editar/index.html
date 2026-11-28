@@ -183,9 +183,9 @@
             <h2>🧑‍💻 Modo desarrollador</h2>
             <p>Tu página muestra lo que cargás en el editor gracias a <code>catalogo.js</code>, que es <strong>el mismo para todos los catálogos</strong> y está en el sitio del CFP. Tu <code>index.html</code> tiene una línea que lo llama, con tu dirección y tu WhatsApp: acá se revisa que esa línea esté al día.</p>
             <div class="dev-estado" id="d-estado" data-tipo="espera" role="status">Mirando cómo está tu página…</div>
-            <form class="foto-botones" id="d-otra" hidden>
+            <form class="foto-botones" id="d-otra" novalidate hidden>
                 <label for="d-pagina" class="nota">El link de tu catálogo:</label>
-                <input id="d-pagina" type="url" inputmode="url" placeholder="https://tu-usuario.github.io/tu-catalogo/" style="flex: 1 1 260px;">
+                <input id="d-pagina" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://tu-usuario.github.io/tu-catalogo/" style="flex: 1 1 260px;">
                 <button type="submit" class="secundario">Revisar</button>
             </form>
             <ol class="dev-pasos" id="d-pasos" hidden>

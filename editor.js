@@ -175,11 +175,13 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         return sin.replace(/<\/head>/i, linea + '</head>');
     }
     /* ¿Ya está como tiene que estar? El compartido, y adentro del <head> */
-    function estaAlDia(html) {
+    function estaAlDia(html, pagina) {
         var m = SCRIPT_CATALOGO.exec(html);
         if (!m) return false;
         var cierreHead = html.search(/<\/head>/i);
-        return m[1].split('?')[0] === NUEVO_URL && cierreHead > 0 && m.index < cierreHead;
+        var src;
+        try { src = new URL(m[1], pagina); src.search = ''; src = src.href; } catch (e) { return false; }
+        return src === NUEVO_URL && cierreHead > 0 && m.index < cierreHead;
     }
 
     function igualar(texto) {
@@ -297,7 +299,8 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
     }
     /* "Ir a mi GitHub": a la lista de repositorios de su cuenta (o a GitHub, que al entrar los muestra) */
     function mostrarCuenta(pagina) {
-        var g = adivinarGithub(pagina || '');
+        var deLaOrganizacion = /^https:\/\/cfp401-ensenada\.github\.io\//i.test(pagina || '') && !catalogo.enlace;
+        var g = deLaOrganizacion ? null : adivinarGithub(pagina || '');
         $('d-cuenta').href = g ? g.cuenta : 'https://github.com/';
         $('d-cuenta').hidden = false;
     }
@@ -342,7 +345,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         fetch(sinCache(pagina), { cache: 'no-store' })
             .then(function (r) { if (!r.ok) throw new Error('sin-pagina'); return r.text(); })
             .then(function (html) {
-                if (estaAlDia(html)) throw new Error('al-dia');
+                if (estaAlDia(html, pagina)) throw new Error('al-dia');
                 var nuevo = indexNuevo(html);
                 if (!nuevo) throw new Error('raro');
                 codigoNuevo = nuevo;
