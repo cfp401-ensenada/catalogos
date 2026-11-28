@@ -277,22 +277,45 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
     }
     /* La página del catálogo: la guardada, o la carpeta en la organización si no tiene otra */
     function paginaDelCatalogo() {
-        return catalogo.enlace || (catalogo.slug ? 'https://cfp401-ensenada.github.io/catalogos/' + catalogo.slug + '/' : '');
+        var pegada = '';
+        try { pegada = localStorage.getItem('catalogos:pagina:' + catalogo.slug) || ''; } catch (e) { /* sin almacenamiento */ }
+        return pegada || catalogo.enlace || (catalogo.slug ? 'https://cfp401-ensenada.github.io/catalogos/' + catalogo.slug + '/' : '');
+    }
+    /* Sin preguntarle nada a GitHub: el usuario y el repo salen del link (https://ana.github.io/tienda/
+     * → github.com/ana/tienda) y la rama casi siempre es main. Sirve cuando la API de GitHub no contesta
+     * (deja 60 consultas por hora sin cuenta, y en un aula con la misma conexión se terminan rápido). */
+    function adivinarGithub(pagina) {
+        var u;
+        try { u = new URL(pagina); } catch (e) { return null; }
+        var cuenta = /^([^.]+)\.github\.io$/i.exec(u.hostname);
+        if (!cuenta) return null;
+        var usuario = cuenta[1];
+        var partes = u.pathname.split('/').filter(Boolean);
+        var repo = partes.length && partes[0].indexOf('.') < 0 ? partes[0] : usuario + '.github.io';
+        var url = 'https://github.com/' + usuario + '/' + repo;
+        return { editar: url + '/edit/main/index.html', repo: url, cuenta: 'https://github.com/' + usuario + '?tab=repositories' };
+    }
+    /* "Ir a mi GitHub": a la lista de repositorios de su cuenta (o a GitHub, que al entrar los muestra) */
+    function mostrarCuenta(pagina) {
+        var g = adivinarGithub(pagina || '');
+        $('d-cuenta').href = g ? g.cuenta : 'https://github.com/';
+        $('d-cuenta').hidden = false;
     }
     function mostrarGithub(github) {
         // Si ya se sabe que está al día, no hace falta ir a GitHub
         if (!github || $('d-estado').dataset.tipo === 'ok') return;
         $('d-github').href = github.editar;
         $('d-github').hidden = false;
-        $('d-ayuda').textContent = 'Si GitHub dice que no encuentra el archivo, entrá a tu repositorio (' +
-            github.repo.replace('https://', '') + '), abrí index.html y tocá el lápiz ✏️.';
+        $('d-ayuda').textContent = 'Si GitHub dice que no encuentra el archivo, tocá Ir a mi GitHub, entrá a tu repositorio (' +
+            github.repo.replace('https://github.com/', '') + '), abrí index.html y tocá el lápiz ✏️ de arriba a la derecha.';
         $('d-ayuda').hidden = false;
     }
 
     function estadoDev(tipo, texto) {
         $('d-estado').dataset.tipo = tipo;
         $('d-estado').textContent = texto;
-        $('d-pasos').hidden = tipo !== 'viejo' && tipo !== 'duda';
+        // Los pasos, solo cuando hay un index.html nuevo para pegar
+        $('d-pasos').hidden = tipo !== 'viejo';
         // Si ya está al día, no hace falta ir a GitHub
         if (tipo === 'ok') $('d-github').hidden = $('d-ayuda').hidden = true;
     }
@@ -301,12 +324,21 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         estadoDev('espera', 'Mirando cómo está tu página…');
         $('d-github').hidden = true;
         $('d-ayuda').hidden = true;
+        $('d-otra').hidden = true;
         $('d-copiar').disabled = true;
         codigoNuevo = '';
         var pagina = paginaDelCatalogo();
-        // El botón de GitHub sale del link de la página: va a su index.html
-        var github = pagina ? editarEnGithub(new URL('index.html', pagina).href) : Promise.resolve(null);
-        if (!pagina) return estadoDev('duda', 'Tu catálogo todavía no tiene la dirección de su página. Pedísela a tu profe.');
+        mostrarCuenta(pagina);
+        // El botón de GitHub sale del link de la página: va a su index.html. Primero el adivinado (al
+        // instante y aunque la API no conteste); si la API contesta, el exacto (otra rama, otra carpeta)
+        var adivinado = adivinarGithub(pagina);
+        var github = pagina
+            ? editarEnGithub(new URL('index.html', pagina).href).then(function (g) { return g || adivinado; }, function () { return adivinado; })
+            : Promise.resolve(null);
+        if (!pagina) {
+            $('d-otra').hidden = false;
+            return estadoDev('duda', 'Tu catálogo todavía no tiene guardada la dirección de su página. Pegala abajo y tocá Revisar.');
+        }
         fetch(sinCache(pagina), { cache: 'no-store' })
             .then(function (r) { if (!r.ok) throw new Error('sin-pagina'); return r.text(); })
             .then(function (html) {
@@ -323,7 +355,12 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
                 var por = error && error.message;
                 if (por === 'al-dia') estadoDev('ok', '✅ Tu página está al día: usa el catalogo.js compartido del CFP y se actualiza sola. No tenés que hacer nada.');
                 else if (por === 'raro') estadoDev('duda', 'Tu index.html tiene una forma que no esperaba (no encuentro su <head>). Mostrásela a tu profe.');
-                else estadoDev('duda', 'No pude leer tu página (todavía no está publicada, o es otra dirección). Revisá la conexión y tocá Revisar de nuevo.');
+                else {
+                    // Puede ser que el catálogo tenga guardada otra dirección (la de la organización): que pegue la suya
+                    $('d-otra').hidden = false;
+                    $('d-pagina').value = pagina;
+                    estadoDev('duda', 'No pude leer tu página en ' + pagina.replace('https://', '') + '. Si tu catálogo está en otra dirección (la de tu GitHub), pegala abajo y tocá Revisar.');
+                }
             });
     }
 
@@ -348,6 +385,14 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         revisarVersion();
     });
     $('d-revisar').addEventListener('click', revisarVersion);
+    $('d-otra').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var link = $('d-pagina').value.trim();
+        if (!/^https?:\/\//i.test(link)) link = 'https://' + link;
+        if (!/\/$/.test(link) && !/\.html?$/i.test(link)) link += '/';
+        try { localStorage.setItem('catalogos:pagina:' + catalogo.slug, link); } catch (err) { /* sin almacenamiento: igual se revisa */ }
+        revisarVersion();
+    });
     $('d-cerrar').addEventListener('click', function () { $('dev').close(); });
     $('d-copiar').addEventListener('click', function () {
         var b = $('d-copiar');

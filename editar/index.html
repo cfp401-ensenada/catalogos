@@ -183,9 +183,15 @@
             <h2>🧑‍💻 Modo desarrollador</h2>
             <p>Tu página muestra lo que cargás en el editor gracias a <code>catalogo.js</code>, que es <strong>el mismo para todos los catálogos</strong> y está en el sitio del CFP. Tu <code>index.html</code> tiene una línea que lo llama, con tu dirección y tu WhatsApp: acá se revisa que esa línea esté al día.</p>
             <div class="dev-estado" id="d-estado" data-tipo="espera" role="status">Mirando cómo está tu página…</div>
+            <form class="foto-botones" id="d-otra" hidden>
+                <label for="d-pagina" class="nota">El link de tu catálogo:</label>
+                <input id="d-pagina" type="url" inputmode="url" placeholder="https://tu-usuario.github.io/tu-catalogo/" style="flex: 1 1 260px;">
+                <button type="submit" class="secundario">Revisar</button>
+            </form>
             <ol class="dev-pasos" id="d-pasos" hidden>
                 <li>Tocá <strong>Copiar todo</strong>: se copia tu index.html nuevo.</li>
                 <li>Tocá <strong>Abrir index.html en GitHub</strong> (te pide entrar con tu cuenta).</li>
+                <li>Si GitHub te muestra el archivo pero no te deja escribir, tocá el <strong>lápiz ✏️</strong> de arriba a la derecha.</li>
                 <li>Hacé clic en el código de GitHub, apretá <kbd>Ctrl</kbd> + <kbd>A</kbd> para elegir todo y <kbd>Ctrl</kbd> + <kbd>V</kbd> para pegar el nuevo encima.</li>
                 <li>Tocá <strong>Commit changes…</strong> y después otra vez <strong>Commit changes</strong>.</li>
                 <li>Esperá un par de minutos y tocá <strong>Revisar de nuevo</strong>.</li>
@@ -193,6 +199,7 @@
             <div class="foto-botones">
                 <button type="button" id="d-copiar" class="principal" disabled>📋 Copiar todo</button>
                 <a id="d-github" class="secundario" target="_blank" rel="noopener" hidden>Abrir index.html en GitHub ↗</a>
+                <a id="d-cuenta" class="secundario" target="_blank" rel="noopener" href="https://github.com/" hidden>Ir a mi GitHub ↗</a>
                 <button type="button" id="d-revisar" class="enlace">Revisar de nuevo</button>
             </div>
             <p class="nota" id="d-ayuda" hidden></p>
