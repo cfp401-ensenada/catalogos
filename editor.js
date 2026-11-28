@@ -384,6 +384,10 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         $('d-ayuda').hidden = true;
         $('d-otra').hidden = true;
         $('d-copiar').disabled = true;
+        $('d-copiar').textContent = '📋 Copiar todo';
+        // Sin el código de la revisión anterior (si ya está al día, no queda nada para copiar)
+        $('d-codigo').replaceChildren();
+        $('d-lineas').textContent = '';
         codigoNuevo = '';
         var pagina = paginaDelCatalogo();
         mostrarCuenta(pagina);
