@@ -147,12 +147,40 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
     }
 
     /* ---------- Modo desarrollador ----------
-     * Muestra el catalogo.js de este sitio (el nuevo) y lo compara con el que tiene publicado la
-     * página del alumno. Para encontrarlo se lee su index.html: el <script> que dice catalogo.js.
-     * Si apunta al compartido del CFP (los emprendimientos), se actualiza solo. GitHub Pages deja
-     * leer sus archivos desde otro sitio, y ?v= evita que nos devuelva una copia guardada. */
+     * Lee el index.html publicado de la página del alumno y mira su <script> de catalogo.js.
+     * Desde el 28/11 todos usan el compartido del CFP, en el <head>: así cada mejora les llega sola
+     * y la página no muestra un momento la versión vieja (la que armó Python) antes de los datos
+     * del editor. Si la página todavía usa su propia copia, o lo tiene al final del <body>, se le
+     * arma el index.html nuevo (el mismo, con esa línea cambiada) para pegarlo en GitHub una vez.
+     * GitHub Pages deja leer sus archivos desde otro sitio, y ?v= evita una copia guardada. */
     var NUEVO_URL = new URL('../catalogo.js', location.href).href;
-    var codigoNuevo = '';
+    var codigoNuevo = '';      // lo que se copia: el index.html nuevo
+    var archivoDev = 'index.html';
+
+    var SCRIPT_CATALOGO = /[ \t]*<script\b[^>]*\ssrc\s*=\s*["']([^"']*catalogo\.js[^"']*)["'][^>]*>\s*<\/script>[ \t]*\r?\n?/i;
+    function atributo(etiqueta, nombre) {
+        var m = new RegExp('\\s' + nombre + '\\s*=\\s*["\']([^"\']*)["\']', 'i').exec(etiqueta);
+        return m ? m[1] : '';
+    }
+    /* El index.html de siempre, con el <script> de catalogo.js en el <head> y apuntando al compartido.
+     * Todo lo demás (los productos que armó Python, los colores, el título) queda igual. */
+    function indexNuevo(html) {
+        var viejo = SCRIPT_CATALOGO.exec(html);
+        var slug = (viejo && atributo(viejo[0], 'data-catalogo')) || catalogo.slug || '';
+        var numero = (viejo && atributo(viejo[0], 'data-numero')) || '';
+        var linea = '    <script src="' + NUEVO_URL + '" data-catalogo="' + slug + '"' +
+            (numero ? ' data-numero="' + numero + '"' : '') + '></script>\n';
+        var sin = viejo ? html.replace(SCRIPT_CATALOGO, '') : html;
+        if (!/<\/head>/i.test(sin)) return '';
+        return sin.replace(/<\/head>/i, linea + '</head>');
+    }
+    /* ¿Ya está como tiene que estar? El compartido, y adentro del <head> */
+    function estaAlDia(html) {
+        var m = SCRIPT_CATALOGO.exec(html);
+        if (!m) return false;
+        var cierreHead = html.search(/<\/head>/i);
+        return m[1].split('?')[0] === NUEVO_URL && cierreHead > 0 && m.index < cierreHead;
+    }
 
     function igualar(texto) {
         return String(texto).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
@@ -197,7 +225,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         });
         agregar(texto.slice(desde), '');
         pre.appendChild(linea);
-        $('d-lineas').textContent = texto.split('\n').length + ' líneas';
+        $('d-lineas').textContent = archivoDev + ' · ' + texto.split('\n').length + ' líneas';
     }
 
     /* De un link de GitHub Pages al archivo en GitHub, para editarlo ahí.
@@ -257,7 +285,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
         $('d-github').href = github.editar;
         $('d-github').hidden = false;
         $('d-ayuda').textContent = 'Si GitHub dice que no encuentra el archivo, entrá a tu repositorio (' +
-            github.repo.replace('https://', '') + '), abrí catalogo.js y tocá el lápiz ✏️.';
+            github.repo.replace('https://', '') + '), abrí index.html y tocá el lápiz ✏️.';
         $('d-ayuda').hidden = false;
     }
 
@@ -270,49 +298,32 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
     }
 
     function revisarVersion() {
-        estadoDev('espera', 'Mirando qué versión tiene tu página…');
+        estadoDev('espera', 'Mirando cómo está tu página…');
         $('d-github').hidden = true;
         $('d-ayuda').hidden = true;
-        var publicado = null;
+        $('d-copiar').disabled = true;
+        codigoNuevo = '';
         var pagina = paginaDelCatalogo();
-        // El botón de GitHub sale del link de la página, sin esperar a leerla: aunque no se pueda
-        // revisar, el alumno llega a su catalogo.js. Si después se encuentra el que la página carga
-        // de verdad (puede estar en otra carpeta), el botón pasa a apuntar a ese.
-        var desdePagina = pagina ? editarEnGithub(new URL('catalogo.js', pagina).href) : Promise.resolve(null);
-        var exacto = false;
-        desdePagina.then(function (github) { if (!exacto) mostrarGithub(github); });
-        fetch(sinCache(NUEVO_URL), { cache: 'no-store' })
-            .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
-            .then(function (texto) {
-                codigoNuevo = texto;
-                pintarCodigo(texto.replace(/\r\n?/g, '\n').replace(/\n$/, ''));
-                $('d-copiar').disabled = false;
-                if (!pagina) throw new Error('sin-enlace');
-                return fetch(sinCache(pagina), { cache: 'no-store' });
-            })
+        // El botón de GitHub sale del link de la página: va a su index.html
+        var github = pagina ? editarEnGithub(new URL('index.html', pagina).href) : Promise.resolve(null);
+        if (!pagina) return estadoDev('duda', 'Tu catálogo todavía no tiene la dirección de su página. Pedísela a tu profe.');
+        fetch(sinCache(pagina), { cache: 'no-store' })
             .then(function (r) { if (!r.ok) throw new Error('sin-pagina'); return r.text(); })
             .then(function (html) {
-                var etiqueta = /<script[^>]*\ssrc\s*=\s*["']([^"']*catalogo\.js[^"']*)["']/i.exec(html);
-                if (!etiqueta) throw new Error('sin-script');
-                publicado = new URL(etiqueta[1], pagina);
-                publicado.search = '';
-                if (publicado.href === NUEVO_URL) throw new Error('compartido');
-                editarEnGithub(publicado.href).then(function (github) {
-                    if (github) { exacto = true; mostrarGithub(github); }
-                });
-                return fetch(sinCache(publicado.href), { cache: 'no-store' });
-            })
-            .then(function (r) { if (!r.ok) throw new Error('sin-archivo'); return r.text(); })
-            .then(function (texto) {
-                if (igualar(texto) === igualar(codigoNuevo)) estadoDev('ok', '✅ Tu página ya tiene la versión nueva de catalogo.js. No tenés que hacer nada.');
-                else estadoDev('viejo', '⚠️ Tu página tiene una versión vieja de catalogo.js. Para actualizarla:');
+                if (estaAlDia(html)) throw new Error('al-dia');
+                var nuevo = indexNuevo(html);
+                if (!nuevo) throw new Error('raro');
+                codigoNuevo = nuevo;
+                pintarCodigo(nuevo.replace(/\r\n?/g, '\n').replace(/\n$/, ''));
+                $('d-copiar').disabled = false;
+                estadoDev('viejo', '⚠️ Tu página necesita un cambio, una sola vez: así ya no muestra un momento la versión vieja al abrirse, y las mejoras le llegan solas. Te armé tu index.html nuevo (es el mismo, con una línea cambiada):');
+                github.then(mostrarGithub);
             })
             .catch(function (error) {
                 var por = error && error.message;
-                if (por === 'compartido') estadoDev('ok', '✅ Tu catálogo usa el catalogo.js compartido del CFP: se actualiza solo. No tenés que hacer nada.');
-                else if (!codigoNuevo) estadoDev('duda', 'No se pudo cargar el código. Revisá la conexión y tocá Revisar de nuevo.');
-                else if (por === 'sin-archivo') estadoDev('viejo', '⚠️ Tu página no encuentra su catalogo.js. Subilo con estos pasos (en GitHub: Add file → Create new file, con el nombre catalogo.js):');
-                else estadoDev('duda', 'No pude revisar tu página (todavía no está publicada, o es otra dirección). Si tu catálogo es de la clase, actualizá catalogo.js así:');
+                if (por === 'al-dia') estadoDev('ok', '✅ Tu página está al día: usa el catalogo.js compartido del CFP y se actualiza sola. No tenés que hacer nada.');
+                else if (por === 'raro') estadoDev('duda', 'Tu index.html tiene una forma que no esperaba (no encuentro su <head>). Mostrásela a tu profe.');
+                else estadoDev('duda', 'No pude leer tu página (todavía no está publicada, o es otra dirección). Revisá la conexión y tocá Revisar de nuevo.');
             });
     }
 

@@ -1,12 +1,19 @@
 /* catalogo.js: trae del Worker los productos del catálogo y arma las tarjetas.
  *
- * Va al final de index.html, con la dirección del catálogo y el WhatsApp:
+ * Va en el <head> de index.html, con la dirección del catálogo y el WhatsApp, y es
+ * el compartido del CFP (así cada mejora les llega a todos los catálogos solos):
  *
- *     <script src="catalogo.js" data-catalogo="dulces-de-la-isla" data-numero="5492215550000"></script>
+ *     <script src="https://cfp401-ensenada.github.io/catalogos/catalogo.js" data-catalogo="dulces-de-la-isla" data-numero="5492215550000"></script>
  *
  * Así, lo que se cambia en el editor aparece solo, sin volver a correr Python ni
  * subir nada. Si el catálogo todavía no tiene productos cargados en el editor, o
  * no hay internet, queda la página tal como la armó Python.
+ *
+ * Sin "flash" de la página vieja (28/11): desde el <head>, tapa la página hasta
+ * tener los datos (como mucho 3 segundos), y guarda lo último que trajo en el
+ * navegador (localStorage): desde la segunda visita se pinta al instante con eso y
+ * después se pone al día en silencio. Al final del <body> (como estaba antes)
+ * también anda, solo que sin tapar.
  *
  * Arma las tarjetas igual que tarjeta() de Python, con las mismas clases, así
  * estilos.css les queda bien a las dos. El texto va siempre con textContent:
@@ -259,37 +266,94 @@
         aplicarAspecto: aplicarAspecto, tarjeta: tarjeta, pintar: pintar, DISENOS: DISENOS, cargarFuentes: cargarFuentes,
     };
 
-    /* La foto de fondo propia de la página (url("fondo.jpg") en su <style>) el navegador la busca
-       al lado de estilos.css, que está en la carpeta de arriba, y no la encuentra. Se pasa a la
-       dirección completa, la de la carpeta de la página. */
-    var raizCss = document.documentElement;
-    var fondoPropio = /^url\(\s*["']?([^"')]+)["']?\s*\)$/.exec(getComputedStyle(raizCss).getPropertyValue('--imagen-de-fondo').trim());
-    if (fondoPropio) {
-        fondoPagina = new URL(fondoPropio[1], document.baseURI).href;
-        raizCss.style.setProperty('--imagen-de-fondo', 'url("' + fondoPagina + '")');
-    }
-
+    // document.currentScript solo existe mientras el script corre por primera vez: se lee ya
     var script = document.currentScript;
     var slug = script && script.dataset.catalogo;
     if (!slug) return;
-    var numero = script.dataset.numero || '';
-    var main = document.querySelector('main.catalogo');
-    if (!main) return;
+    var numeroPagina = script.dataset.numero || '';
+    var GUARDADO = 'catalogo:' + slug;
 
-    /* Una página sin productos propios (la de un emprendimiento) dice "Cargando…" mientras espera. */
-    function sinProductos(texto) {
-        if (main.classList.contains('catalogo--cargando')) main.replaceChildren(elemento('p', 'descripcion', texto));
+    /* ---------- Sin flash de la página vieja ----------
+     * Si este script está en el <head>, la página todavía no se dibujó: se tapa (visibility, así
+     * no se mueve nada) hasta que esté con los datos del editor. Si en 3 segundos no llegan (sin
+     * internet, el Worker caído), se destapa igual y queda como la armó Python. */
+    var raiz = document.documentElement;
+    var tapada = false;
+    function destapar() {
+        if (!tapada) return;
+        tapada = false;
+        raiz.classList.remove('catalogo-espera');
+    }
+    if (document.readyState === 'loading' && !document.querySelector('main.catalogo')) {
+        tapada = true;
+        raiz.classList.add('catalogo-espera');
+        var tapa = document.createElement('style');
+        tapa.textContent = 'html.catalogo-espera body { visibility: hidden; }';
+        document.head.appendChild(tapa);
+        setTimeout(destapar, 3000);
     }
 
-    fetch(WORKER + '/catalogo/' + encodeURIComponent(slug))
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (datos) {
+    function leerGuardado() {
+        try { return JSON.parse(localStorage.getItem(GUARDADO) || 'null'); } catch (e) { return null; }
+    }
+    function guardar(datos) {
+        try { localStorage.setItem(GUARDADO, JSON.stringify(datos)); } catch (e) { /* sin lugar o sin permiso: sigue igual */ }
+    }
+
+    function arrancar() {
+        /* La foto de fondo propia de la página (url("fondo.jpg") en su <style>) el navegador la busca
+           al lado de estilos.css, que está en la carpeta de arriba, y no la encuentra. Se pasa a la
+           dirección completa, la de la carpeta de la página. */
+        var fondoPropio = /^url\(\s*["']?([^"')]+)["']?\s*\)$/.exec(getComputedStyle(raiz).getPropertyValue('--imagen-de-fondo').trim());
+        if (fondoPropio) {
+            fondoPagina = new URL(fondoPropio[1], document.baseURI).href;
+            raiz.style.setProperty('--imagen-de-fondo', 'url("' + fondoPagina + '")');
+        }
+
+        var main = document.querySelector('main.catalogo');
+        if (!main) return destapar();
+
+        /* Una página sin productos propios (la de un emprendimiento) dice "Cargando…" mientras espera. */
+        function sinProductos(texto) {
+            if (main.classList.contains('catalogo--cargando')) main.replaceChildren(elemento('p', 'descripcion', texto));
+        }
+
+        function mostrar(datos) {
+            var numero = numeroPagina;
             if (datos && datos.aspecto) {
                 aplicarAspecto(datos.aspecto);
                 if (datos.aspecto.numero) numero = datos.aspecto.numero;
             }
-            if (datos && datos.productos && datos.productos.length) pintar(main, datos.productos, numero);
-            else sinProductos('Muy pronto, los productos.');
-        })
-        .catch(function () { sinProductos('No se pudieron cargar los productos. Probá de nuevo en un rato.'); });
+            if (datos && datos.productos && datos.productos.length) {
+                pintar(main, datos.productos, numero);
+                return true;
+            }
+            return false;
+        }
+
+        // 1 · Lo último que se vio en este navegador, al instante
+        var anterior = leerGuardado();
+        var yaPintado = mostrar(anterior);
+        if (yaPintado) destapar();
+
+        // 2 · Lo de ahora, del Worker: si cambió algo, se vuelve a pintar
+        fetch(WORKER + '/catalogo/' + encodeURIComponent(slug))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (datos) {
+                if (!datos) {
+                    if (!yaPintado) sinProductos('Muy pronto, los productos.');
+                    return;
+                }
+                var nuevo = JSON.stringify(datos);
+                if (!anterior || nuevo !== JSON.stringify(anterior)) {
+                    if (!mostrar(datos) && !yaPintado) sinProductos('Muy pronto, los productos.');
+                    guardar(datos);
+                }
+            })
+            .catch(function () { if (!yaPintado) sinProductos('No se pudieron cargar los productos. Probá de nuevo en un rato.'); })
+            .then(destapar);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar);
+    else arrancar();
 })();
