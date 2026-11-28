@@ -22,6 +22,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
     var CENTRO = { x: 50, y: 50, zoom: 1 };
     var encuadreFicha = CENTRO;
     var aspecto = null; // cómo se ve: null es el diseño con el que se armó
+    var guardado = { productos: [], aspecto: null }; // lo último guardado: lo que muestra la página
     var dePagina = null; // ese diseño, leído de la página publicada (colores y foto de fondo)
 
     function guardarLocal(clave, valor) {
@@ -67,6 +68,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
                 catalogo = cat;
                 productos = cat.productos.map(function (p) { return JSON.parse(JSON.stringify(p)); });
                 aspecto = cat.aspecto || null;
+                guardado = { productos: cat.productos, aspecto: cat.aspecto || null };
                 if ($('recordar').checked) guardarLocal(LS_CODIGO, c);
                 mostrarEditor();
             })
@@ -172,7 +174,60 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
             (numero ? ' data-numero="' + numero + '"' : '') + '></script>\n';
         var sin = viejo ? html.replace(SCRIPT_CATALOGO, '') : html;
         if (!/<\/head>/i.test(sin)) return '';
-        return sin.replace(/<\/head>/i, linea + '</head>');
+        return conDatosDeHoy(sin.replace(/<\/head>/i, linea + '</head>'), numero);
+    }
+
+    /* El nombre y los productos que tiene hoy el editor, escritos en el HTML (en vez de los de ejemplo
+     * con que lo armó Python): es lo que muestran la vista previa del link en WhatsApp e Instagram (el
+     * <title>) y la página si el editor no contesta. Mismas clases que tarjeta() de catalogo.js. */
+    function escaparHtml(t) {
+        return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function tarjetaHtml(p, numero) {
+        var C = window.Catalogo;
+        var src = p.foto && p.foto !== 'pagina' ? C.fotoSrc(p.foto) : '';
+        var e = p.encuadre || { x: 50, y: 50 };
+        var r = ['<article class="producto">'];
+        if (src) {
+            // alt vacío: el nombre ya está abajo, y si la foto no carga (sin el editor) no aparece el texto enorme en el círculo
+            r.push('    <div class="producto__foto"><img src="' + escaparHtml(src) + '" alt="" loading="lazy"' +
+                ' style="width: 100%; height: 100%; object-fit: cover; object-position: ' + Number(e.x) + '% ' + Number(e.y) + '%;"></div>');
+        } else {
+            r.push('    <div class="producto__foto">' + escaparHtml(p.emoji || '🛍️') + '</div>');
+        }
+        r.push('    <h2>' + escaparHtml(p.nombre) + '</h2>');
+        if (p.descripcion) r.push('    <p class="descripcion">' + escaparHtml(p.descripcion) + '</p>');
+        if (p.detalles && p.detalles.length) {
+            r.push('    <ul class="detalles">' + p.detalles.map(function (d) {
+                return '<li><strong>' + escaparHtml(d[0]) + ':</strong> ' + escaparHtml(d[1]) + '</li>';
+            }).join('') + '</ul>');
+        }
+        var precio = C.precio(p.precio);
+        if (precio) r.push('    <p class="precio">' + escaparHtml(precio) + '</p>');
+        if (numero) {
+            r.push('    <a class="consultar" href="https://wa.me/' + escaparHtml(numero) + '?text=' +
+                encodeURIComponent('Hola, quiero consultar por: ' + p.nombre) + '" target="_blank">Consultar por WhatsApp</a>');
+        }
+        r.push('</article>');
+        return r.join('\n');
+    }
+    function conDatosDeHoy(html, numeroPagina) {
+        var a = guardado.aspecto || {};
+        var nombre = a.nombre || (catalogo && catalogo.nombre) || '';
+        var numero = a.numero || numeroPagina;
+        if (nombre) {
+            html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + escaparHtml(nombre) + '</title>');
+            html = html.replace(/(<header\b[^>]*class="[^"]*encabezado[^"]*"[^>]*>\s*<h1\b[^>]*>)[\s\S]*?(<\/h1>)/i, '$1' + escaparHtml(nombre) + '$2');
+        }
+        var lista = guardado.productos || [];
+        if (lista.length) {
+            var tarjetas = lista.map(function (p) { return tarjetaHtml(p, numero); }).join('\n\n');
+            html = html.replace(/<main\b([^>]*)class="([^"]*\bcatalogo\b[^"]*)"([^>]*)>[\s\S]*?<\/main>/i, function (todo, antes, clases, despues) {
+                // con productos escritos ya no está "cargando"
+                return '<main' + antes + 'class="' + clases.replace(/\s*catalogo--cargando/, '') + '"' + despues + '>\n' + tarjetas + '\n</main>';
+            });
+        }
+        return html;
     }
     /* ¿Ya está como tiene que estar? El compartido, y adentro del <head> */
     function estaAlDia(html, pagina) {
@@ -351,7 +406,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
                 codigoNuevo = nuevo;
                 pintarCodigo(nuevo.replace(/\r\n?/g, '\n').replace(/\n$/, ''));
                 $('d-copiar').disabled = false;
-                estadoDev('viejo', '⚠️ Tu página necesita un cambio, una sola vez: así ya no muestra un momento la versión vieja al abrirse, y las mejoras le llegan solas. Te armé tu index.html nuevo (es el mismo, con una línea cambiada):');
+                estadoDev('viejo', '⚠️ Tu página necesita un cambio, una sola vez: así ya no muestra un momento la versión vieja al abrirse, y las mejoras le llegan solas. Te armé tu index.html nuevo, con tu nombre y tus productos de hoy:');
                 github.then(mostrarGithub);
             })
             .catch(function (error) {
@@ -1104,6 +1159,7 @@ import { DE_LA_CLASE, PALETAS, coloresLegibles, paletaDeFoto } from './colores.j
             .then(function (cat) {
                 productos = cat.productos;
                 aspecto = cat.aspecto || null;
+                guardado = { productos: cat.productos, aspecto: cat.aspecto || null };
                 marcar(false);
                 pintarLista();
                 $('estado').textContent = 'Guardado. En un minuto se ve en tu catálogo.';
